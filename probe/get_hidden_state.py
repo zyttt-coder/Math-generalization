@@ -146,4 +146,3 @@ if __name__ == '__main__':
     
     # CUDA_VISIBLE_DEVICES=0 python get_hidden_state.py --hidden_batch_size 100 --source_dir /data/ytzhang/completions --save_hidden_state --save_attention
     
-                            
