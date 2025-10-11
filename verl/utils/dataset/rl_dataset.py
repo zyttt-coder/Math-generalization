@@ -87,6 +87,7 @@ class RLHFDataset(Dataset):
         data_files: str | list[str],
         tokenizer: PreTrainedTokenizer,
         config: DictConfig,
+        is_train: bool,
         processor: Optional[ProcessorMixin] = None,
     ):
         if not isinstance(data_files, list | ListConfig):
@@ -118,6 +119,9 @@ class RLHFDataset(Dataset):
         self.serialize_dataset = False
         self.return_multi_modal_inputs = config.get("return_multi_modal_inputs", True)
 
+        self.n_samples = config.get("n_samples", -1)
+        self.is_train = is_train
+
         self._download()
         self._read_files_and_tokenize()
 
@@ -135,6 +139,9 @@ class RLHFDataset(Dataset):
             dataframe = datasets.load_dataset("parquet", data_files=parquet_file)["train"]
             dataframes.append(dataframe)
         self.dataframe: datasets.Dataset = datasets.concatenate_datasets(dataframes)
+
+        if self.is_train and self.n_samples > 0:
+            self.dataframe = self.dataframe.shuffle(seed=42).select(range(self.n_samples))
 
         print(f"dataset len: {len(self.dataframe)}")
 
@@ -173,11 +180,12 @@ class RLHFDataset(Dataset):
             else:
 
                 def doc2len(doc) -> int:
-                    return len(
-                        tokenizer.apply_chat_template(
-                            doc[prompt_key], add_generation_prompt=True, **self.apply_chat_template_kwargs
-                        )
-                    )
+                    return len(doc[prompt_key][0]['content'])
+                    # return len(
+                    #     tokenizer.apply_chat_template(
+                    #         doc[prompt_key], add_generation_prompt=True, **self.apply_chat_template_kwargs
+                    #     )
+                    # )
 
             dataframe = dataframe.filter(
                 lambda doc: doc2len(doc) <= self.max_prompt_length,
@@ -218,8 +226,9 @@ class RLHFDataset(Dataset):
                         content_list.append({"type": "text", "text": segment})
 
                 message["content"] = content_list
+            return messages
 
-        return messages
+        return messages[0]['content']
 
     def __getitem__(self, item):
         """
@@ -275,14 +284,15 @@ class RLHFDataset(Dataset):
                 row_dict["multi_modal_inputs"].pop("second_per_grid_ts", None)
 
         else:
-            if self.apply_chat_template_kwargs.get("chat_template") is None:
-                assert hasattr(self.tokenizer, "chat_template"), (
-                    "chat_template should be provided in apply_chat_template_kwargs or tokenizer config, "
-                    "models like GLM can copy chat_template.jinja from instruct models"
-                )
-            raw_prompt = self.tokenizer.apply_chat_template(
-                messages, add_generation_prompt=True, tokenize=False, **self.apply_chat_template_kwargs
-            )
+            # if self.apply_chat_template_kwargs.get("chat_template") is None:
+            #     assert hasattr(self.tokenizer, "chat_template"), (
+            #         "chat_template should be provided in apply_chat_template_kwargs or tokenizer config, "
+            #         "models like GLM can copy chat_template.jinja from instruct models"
+            #     )
+            # raw_prompt = self.tokenizer.apply_chat_template(
+            #     messages, add_generation_prompt=True, tokenize=False, **self.apply_chat_template_kwargs
+            # )
+            raw_prompt = messages
             model_inputs = self.tokenizer(raw_prompt, return_tensors="pt", add_special_tokens=False)
             input_ids = model_inputs.pop("input_ids")
             attention_mask = model_inputs.pop("attention_mask")

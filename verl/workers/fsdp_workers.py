@@ -371,6 +371,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 torch_dtype=torch_dtype,
                 config=actor_model_config,
                 trust_remote_code=trust_remote_code,
+                cache_dir="/model/ytzhang",
             )
 
             # Apply Liger kernel to the model if use_liger is set to True

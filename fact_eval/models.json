@@ -1,0 +1,8 @@
+[
+{"model_name":"Llama-3.1-8B-grpo-think","model_path":"/model/ytzhang/llama3.1-8B-grpo-ckpts/global_step_220/actor/huggingface","prompt_format":"simple_boxed"},
+{"model_name":"Llama-3.1-8B-grpo","model_path":"/model/ytzhang/llama3.1-8B-grpo-ckpts/global_step_220/actor/huggingface","prompt_format":"plain"},
+{"model_name":"Llama-3.1-8B","model_path":"/model/ytzhang/LLM-Research/Meta-Llama-3.1-8B","prompt_format":"plain"},
+{"model_name":"Qwen2.5-1.5B-grpo-think","model_path":"/model/ytzhang/qwen2.5-1.5B-grpo/global_step_220/actor/huggingface","prompt_format":"qwen_boxed"},
+{"model_name":"Qwen2.5-1.5B-grpo","model_path":"/model/ytzhang/qwen2.5-1.5B-grpo/global_step_220/actor/huggingface","prompt_format":"plain"},
+{"model_name":"Qwen2.5-1.5B","model_path":"Qwen/Qwen2.5-1.5B","prompt_format":"plain"}
+]
