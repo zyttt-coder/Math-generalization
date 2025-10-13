@@ -143,5 +143,5 @@ if __name__ == '__main__':
     all_internal_info = prepare_internal_info(args.source_dir, args.layers_to_process, args.hidden_batch_size, 
                                               args.save_hidden_state, args.save_attention, max_length=args.max_seq_length)
     
-    # CUDA_VISIBLE_DEVICES=0 python get_hidden_state.py --hidden_batch_size 100 --source_dir /data/ytzhang/completions --save_hidden_state --save_attention
+    # CUDA_VISIBLE_DEVICES=0 python get_hidden_state.py --hidden_batch_size 50 --source_dir /data/ytzhang/completions --save_hidden_state --save_attention
     
