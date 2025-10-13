@@ -100,12 +100,11 @@ def prepare_internal_info(source_dir, layers_to_process, batch_size, save_hidden
         dataset = pd.concat([dataset.drop(columns=["metrics"]), labels], axis=1)
         dataset = dataset[dataset["is_not_attempted"] != True]
         
-        for i in tqdm(range(0, len(dataset), batch_size)):
+        for i in tqdm(range(0, len(dataset), batch_size), desc="prepare internal info..."):
             batch = dataset.iloc[i : min(i + batch_size, len(dataset))]
             texts = batch["templated_prompt"].to_list()
             labels = batch["is_correct"].to_list()
             ids = list(range(i, i + len(batch)))
-            print("prepare_internal_info for", len(texts), "samples")
             get_batch_internal_info(internal_info, ids, texts, labels, model, tokenizer, 
                                     layers_to_process if layers_to_process else [i for i in range(model.config.num_hidden_layers)],
                                     save_hidden_state = save_hidden_state, 
@@ -143,5 +142,5 @@ if __name__ == '__main__':
     all_internal_info = prepare_internal_info(args.source_dir, args.layers_to_process, args.hidden_batch_size, 
                                               args.save_hidden_state, args.save_attention, max_length=args.max_seq_length)
     
-    # CUDA_VISIBLE_DEVICES=0 python get_hidden_state.py --hidden_batch_size 50 --source_dir /data/ytzhang/completions --save_hidden_state --save_attention
+    # CUDA_VISIBLE_DEVICES=0 python get_hidden_state.py --hidden_batch_size 10 --source_dir /data/ytzhang/completions --save_hidden_state --save_attention
     
