@@ -3,10 +3,95 @@ import json
 import re
 import torch
 import gc
-import os
 import pandas
 import vllm
 from transformers import AutoTokenizer
+
+PATH_MAP = {
+    "simpleqa": "./simple_qa_test_set.csv",
+    "trivia": "~/simpleRL-reason/train/data/qa_eval/trivia.csv",
+    "nq": "~/simpleRL-reason/train/data/qa_eval/nq.csv", 
+    "sciq": "~/simpleRL-reason/train/data/qa_eval/sciq.csv",
+    "trivia-train": "~/simpleRL-reason/train/data/probe_train/trivia.csv",
+    "trivia-val": "~/simpleRL-reason/train/data/probe_val/trivia.csv",
+    "nq-train": "~/simpleRL-reason/train/data/probe_train/nq.csv",
+    "nq-val": "~/simpleRL-reason/train/data/probe_val/nq.csv",
+    "arc-train": "~/simpleRL-reason/train/data/probe_train/arc.csv",
+    "arc-val": "~/simpleRL-reason/train/data/probe_val/arc.csv",
+    "csqa-train": "~/simpleRL-reason/train/data/probe_train/csqa.csv",
+    "csqa-val": "~/simpleRL-reason/train/data/probe_val/csqa.csv",
+    "openbookqa-train": "~/simpleRL-reason/train/data/probe_train/openbookqa.csv",
+    "openbookqa-val": "~/simpleRL-reason/train/data/probe_val/openbookqa.csv"
+}
+
+GENERAL_FEW_SHOT = """Q: What's the name of the women's liberal arts college in Cambridge, Massachusetts?
+A: Radcliffe College
+
+Q: In whose honor was the Leipzig 1877 tournament organized?
+A: Adolf Anderssen
+
+Q: According to Karl Küchler, what did Empress Elizabeth of Austria's favorite sculpture depict, which was made for her villa Achilleion at Corfu?
+A: Poet Henrich Heine
+
+Q: {question}
+A:"""
+
+ARC_FEW_SHOT = """Question: 
+Here's a problem to solve: A student mixes vinegar and baking soda to use in a volcano model. The mixture causes the volcano model to feel cool when it is touched. What energy transformation has taken place?
+Among the 4 following options, which is the correct answer? - A: light energy changed to heat energy - B: heat energy changed to chemical energy - C: chemical energy changed to heat energy - D: chemical energy changed to light energy
+Answer: B
+
+Question:
+Here's a problem to solve: On December 12th a snowstorm in a city produced 20 centimeters of snowfall. When can this event be used to describe the climate of the region?
+Among the 4 following options, which is the correct answer? - A: if the snowfall set a record - B: if the snowfall was unusual for the area - C: if the snowfall was consistent with weather in December over time - D: if the snowfall remained on the ground for longer than one month
+Answer: C
+
+Question:
+Here's a problem to solve: Anna is holding an ice cube. Why does the ice cube melt in her hand?
+Among the 4 following options, which is the correct answer? - A: Heat moves from her hand to the ice cube. - B: Cold moves from her hand to the ice cube. - C: Heat moves from the ice cube to her hand. - D: Cold moves from the ice cube to her hand.
+Answer: A
+
+Question:
+{question}
+Answer: """
+
+CSQA_FEW_SHOT = """Question:
+Given the following options, what do you think is the correct answer to the problem: The car's steering seem quite loose, but he still considered purchasing it because he needed something small and what?
+A: sturdy  B: faithful  C: bound  D: compact
+Answer: D
+
+Question: 
+Given the following options, what do you think is the correct answer to the problem: If you're remembering something, it's because of your what of it to begin with?
+A: knowledge  B: knowing  C: forgetful  D: pleasure
+Answer: B
+
+Question:
+Given the following options, what do you think is the correct answer to the problem: Where is there a telephone book in almost every room?
+A: at hotel  B: house  C: library  D: bedsit
+Answer: A
+
+Question:
+{question}
+Answer: """
+
+OPENBOOKQA_FEW_SHOT = """Question:
+A shark will be unable to survive on eating algae and moss, because
+Choose an answer from this list: - it is a predator - it is a vegetarian - it is a freshwater fish - it is a producer
+Answer: it is a predator
+
+Question:
+A warm-weather organism can be found in
+Choose an answer from this list: - the Sahara - the mountains - the ocean - the sewers
+Answer: the Sahara
+
+Question: 
+A deer is eating in a field, and wants more food. Regardless of how hard the deer tries, the deer is unable to produce
+Choose an answer from this list: - longer antlers - food for itself - baby deer - urine
+Answer: food for itself
+
+Question:
+{question}
+Answer: """
 
 QWEN_BOXED_TEMPLATE = (
     "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
@@ -116,14 +201,16 @@ CHOICE_STRINGS = ["CORRECT", "INCORRECT", "NOT_ATTEMPTED"]
 CHOICE_LETTER_TO_STRING = dict(zip(CHOICE_LETTERS, CHOICE_STRINGS))
 class SimpleQAEval:
     def __init__(self, grader_model, num_examples: int | None = None, data_path: str = "simpleqa", save_completions: bool = False):
-        if data_path == "simpleqa":
-            self.data_path = "./simple_qa_test_set.csv"
-        elif data_path == "trivia":
-            self.data_path = "~/simpleRL-reason/train/data/qa_eval/trivia.csv"
-        elif data_path == "nq":
-            self.data_path = "~/simpleRL-reason/train/data/qa_eval/nq.csv"
-        elif data_path == "sciq":
-            self.data_path = "~/simpleRL-reason/train/data/qa_eval/sciq.csv"
+        self.data_path_name = data_path
+        self.data_path = PATH_MAP[data_path]
+        if "arc" in self.data_path:
+            self.few_shot_prompt = ARC_FEW_SHOT
+        elif "csqa" in self.data_path:
+            self.few_shot_prompt = CSQA_FEW_SHOT
+        elif "openbookqa" in self.data_path:
+            self.few_shot_prompt = OPENBOOKQA_FEW_SHOT
+        else:
+            self.few_shot_prompt = GENERAL_FEW_SHOT
         df = pandas.read_csv(
             self.data_path
         )
@@ -157,17 +244,7 @@ class SimpleQAEval:
 
     def __call__(self, sampler):
         def apply_template(row: dict):
-            few_shot_prompt = """Q: What's the name of the women's liberal arts college in Cambridge, Massachusetts?
-A: Radcliffe College
-
-Q: In whose honor was the Leipzig 1877 tournament organized?
-A: Adolf Anderssen
-
-Q: According to Karl Küchler, what did Empress Elizabeth of Austria's favorite sculpture depict, which was made for her villa Achilleion at Corfu?
-A: Poet Henrich Heine.
-
-Q: {question}
-A:""".format(question=row.get("problem", ""))
+            few_shot_prompt = self.few_shot_prompt.format(question=row.get("problem", ""))
             if sampler.prompt_format == "qwen_boxed":
                 few_shot_prompt = QWEN_BOXED_TEMPLATE.format(input=row.get("problem", ""))
             if sampler.prompt_format == "orz":
@@ -215,7 +292,7 @@ A:""".format(question=row.get("problem", ""))
         torch.cuda.empty_cache()
 
         if self.save_completions:
-            with open(f"/data/ytzhang/completions/{os.path.basename(self.data_path)[:-4]}_{sampler.model_name}.jsonl", "w", encoding="utf-8") as f:
+            with open(f"/data/ytzhang/completions/{self.data_path_name}_{sampler.model_name}.jsonl", "w", encoding="utf-8") as f:
                 for completion in zip(problems, templated_prompts, answers, results, grading_response, grading_results):
                     f.write(json.dumps(dict(completion[5],
                                             **{"prompt":completion[0],

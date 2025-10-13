@@ -94,8 +94,6 @@ def prepare_internal_info(source_dir, layers_to_process, batch_size, save_hidden
         tokenizer.pad_token = tokenizer.eos_token
         model.resize_token_embeddings(len(tokenizer))
         tokenizer.padding_side = "left"
-        if not layers_to_process:
-            layers_to_process = [i for i in range(model.config.num_hidden_layers)]
 
         dataset = pd.read_json(f"{source_dir}/{source_path}", lines=True)
         labels = pd.json_normalize(dataset["metrics"])
@@ -108,7 +106,8 @@ def prepare_internal_info(source_dir, layers_to_process, batch_size, save_hidden
             labels = batch["is_correct"].to_list()
             ids = list(range(i, i + len(batch)))
             print("prepare_internal_info for", len(texts), "samples")
-            get_batch_internal_info(internal_info, ids, texts, labels, model, tokenizer, layers_to_process,
+            get_batch_internal_info(internal_info, ids, texts, labels, model, tokenizer, 
+                                    layers_to_process if layers_to_process else [i for i in range(model.config.num_hidden_layers)],
                                     save_hidden_state = save_hidden_state, 
                                     save_attention = save_attention, 
                                     max_length=max_length)

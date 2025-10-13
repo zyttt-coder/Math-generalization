@@ -47,7 +47,7 @@ def main():
                 max_gpu_utilization=args.max_gpu_utilization
             )
             result = eval_obj(sampler)
-            result_filename = f"/data/ytzhang/metrics/{os.path.basename(eval_obj.data_path)[:-4]}_{model_name}.json"
+            result_filename = f"/data/ytzhang/metrics/{data_path}_{model_name}.json"
             with open(result_filename, "w") as f:
                 f.write(json.dumps(result, indent=2))
             print(f"Writing results to {result_filename}")
@@ -55,3 +55,4 @@ def main():
 if __name__ == "__main__":
     main()
     # CUDA_VISIBLE_DEVICES=6,7 python ./fact_eval/simple_evals.py --examples 1000 --data_paths trivia,nq,sciq --n_gpus 2 --max_gpu_utilization 0.8
+    # CUDA_VISIBLE_DEVICES=0,1,2,3 python ./fact_eval/simple_evals.py --data_paths trivia-train,trivia-val,nq-train,nq-val,arc-train,arc-val,csqa-train,csqa-val,openbookqa-train,openbookqa-val --n_gpus 4 --save_completions
