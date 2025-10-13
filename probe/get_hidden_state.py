@@ -100,7 +100,7 @@ def prepare_internal_info(source_dir, layers_to_process, batch_size, save_hidden
         dataset = pd.concat([dataset.drop(columns=["metrics"]), labels], axis=1)
         dataset = dataset[dataset["is_not_attempted"] != True]
         
-        for i in tqdm(range(0, len(dataset), batch_size), desc="prepare internal info..."):
+        for i in tqdm(range(0, len(dataset), batch_size), desc="prepare internal info"):
             batch = dataset.iloc[i : min(i + batch_size, len(dataset))]
             texts = batch["templated_prompt"].to_list()
             labels = batch["is_correct"].to_list()
