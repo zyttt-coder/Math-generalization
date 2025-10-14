@@ -47,9 +47,9 @@ class HiddenPtDataset(Dataset):
     def __getitem__(self, idx):
         return self.items[idx]
     
-def merge_hidden_datasets(*datasets):
+def merge_hidden_datasets(datasets):
     if len(datasets) == 0:
-        raise ValueError("At least one dataset must be provided to merge.")
+        return None
     layer_set = {tuple(ds.layers) for ds in datasets}
     assert len(layer_set) == 1
     merged = HiddenPtDataset("")
@@ -93,23 +93,36 @@ def train(args):
     if args.layers:
         layers = [int(x) for x in args.layers]
 
-    ds = merge_hidden_datasets(*[HiddenPtDataset(each_path, layers) for each_path in args.data_path])
-    model_name = os.path.basename(args.data_path[0])[:-3].split("_")[1]
-    dataset_name = "_".join([os.path.basename(each_path).split("_")[0] for each_path in args.data_path])
-    n_total = len(ds)
+    train_path, val_path = [], []
+    for each_path in args.data_path:
+        if "val" in each_path:
+            val_path.append(each_path)
+        else:
+            train_path.append(each_path)
+
+    model_name = os.path.basename(args.data_path[0])[:-3].split("_")[-1]
+    dataset_name = "_".join([os.path.basename(each_path).split("_")[0] for each_path in train_path])
+
+    ds = merge_hidden_datasets([HiddenPtDataset(each_path, layers) for each_path in train_path])
+    val_ds = merge_hidden_datasets([HiddenPtDataset(each_path, layers) for each_path in val_path])
+    n_total = sum(len(d) for d in (ds, val_ds) if d is not None)
 
     # infer dims from first sample
-    sample_hidden, _ = ds[0]
+    sample_hidden, _ = ds[0] if ds is not None else val_ds[0]
     num_layers, hidden_dim = sample_hidden.shape
     input_dim = num_layers * hidden_dim
-    print(f"Loaded {len(ds)} samples. num_layers={num_layers}, hidden_dim={hidden_dim}, input_dim={input_dim}")
+    print(f"Loaded {n_total} samples. num_layers={num_layers}, hidden_dim={hidden_dim}, input_dim={input_dim}")
 
     if not args.only_eval:
-        # split into train (90%) and val (10%)
-        n_train = max(1, int(n_total * 0.9))
-        n_val = n_total - n_train
-        train_ds, val_ds = random_split(ds, [n_train, n_val], generator=torch.Generator().manual_seed(42))
-        print(f"Split dataset: train={len(train_ds)} samples, val={len(val_ds)} samples")
+        assert ds is not None, "training dataset is empty"
+        if val_ds is None:
+            # split into train (90%) and val (10%)
+            n_train = int(n_total * 0.9)
+            n_val = n_total - n_train
+            train_ds, val_ds = random_split(ds, [n_train, n_val], generator=torch.Generator().manual_seed(42))
+            print(f"Split dataset: train={len(train_ds)} samples, val={len(val_ds)} samples")
+        else:
+            train_ds = ds
 
         train_dl = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collate_batch)
         val_dl = DataLoader(val_ds, batch_size=args.eval_batch_size, shuffle=False, collate_fn=collate_batch)
@@ -168,7 +181,7 @@ def train(args):
     else:
         assert args.eval_probe_path is not None
         model = SimpleProbe(input_dim=input_dim, hidden_dim=args.hidden_dim or 0).to(device)
-        val_dl = DataLoader(ds, batch_size=args.eval_batch_size, shuffle=False, collate_fn=collate_batch)
+        val_dl = DataLoader(merge_hidden_datasets([d for d in (ds, val_ds) if d is not None]), batch_size=args.eval_batch_size, shuffle=False, collate_fn=collate_batch)
         eval_probe_path = args.eval_probe_path
 
     # final evaluation on val set
@@ -221,5 +234,8 @@ if __name__ == '__main__':
 
     # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/trivia_Qwen2.5-1.5B.pt --lr 1e-3 --epochs 25
     # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/trivia_Qwen2.5-1.5B.pt --only_eval --eval_probe_path /model/ytzhang/probe_classifier/trivia_Qwen2.5-1.5B.pt
-    # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/sciq_Llama-3.1-8B.pt --hidden_dim 512 --lr 1e-3 --epochs 10
+    # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/sciq_Llama-3.1-8B.pt --hidden_dim 512 --lr 1e-4 --epochs 5
     # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/sciq_Llama-3.1-8B.pt --only_eval --eval_probe_path /model/ytzhang/probe_classifier/sciq_Llama-3.1-8B.pt --hidden_dim 512
+
+    # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/csqa-train_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/csqa-val_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/openbookqa-train_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/openbookqa-val_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/trivia-train_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/trivia-val_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/nq-train_Qwen2.5-1.5B.pt /data/ytzhang/probe/hidden_state/nq-val_Qwen2.5-1.5B.pt --lr 1e-4 --epochs 15
+    # CUDA_VISIBLE_DEVICES=0 python train_probe.py --data_path /data/ytzhang/probe/hidden_state/arc-train_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/arc-val_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/csqa-train_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/csqa-val_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/openbookqa-train_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/openbookqa-val_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/trivia-train_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/trivia-val_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/nq-train_Llama-3.1-8B.pt /data/ytzhang/probe/hidden_state/nq-val_Llama-3.1-8B.pt --hidden_dim 512 --lr 1e-4 --epochs 5
