@@ -111,7 +111,37 @@ algorithm:
     reweight_method: pow
 
     # Power used for weight scaling in "pow" method
-    weight_pow: 2.0
+    weight_pow: 2.
+    
+  # Meta guidance configuration (defaults: meta disabled)
+  meta:
+
+    # Required when using verl.utils.omega_conf_to_dataclass to instantiate dataclass configs
+    _target_: verl.trainer.config.MetaConfig
+
+    # Whether to enable meta guidance
+    use_meta: False
+
+    # Probe classfier path for meta guidance (required if use_meta: True)
+    probe_path: 
+
+    # Template applied to train and val data for meta bonus calculation and validation (required if use_meta: True)
+    template: 
+
+    # Prefix used to resolve dataset paths (required if use_meta: True)
+    dataset_path_prefix:
+
+    # Dataset path to calculate meta bonus
+    train_dataset_path:
+
+    # Validation dataset path for meta guidance
+    val_dataset_path:
+
+    # Meta guidance discount
+    alpha: 1.0
+
+    # Sliding window size
+    window_size: 3
 
 # config for the trainer
 trainer:

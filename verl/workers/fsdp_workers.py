@@ -22,9 +22,10 @@ import logging
 import os
 import warnings
 from dataclasses import asdict
-from typing import Any, Optional
+from typing import Any, Optional, Deque
 
 import numpy as np
+import pandas as pd
 import psutil
 import torch
 import torch.distributed
@@ -84,6 +85,7 @@ from verl.utils.fsdp_utils import (
 )
 from verl.utils.import_utils import import_external_libs
 from verl.utils.memory_utils import aggressive_empty_cache
+from verl.utils.meta_utils import update_meta_bonus, meta_bce_acc_val
 from verl.utils.model import compute_position_id_with_mask, convert_weight_keys
 from verl.utils.profiler import DistProfiler, DistProfilerExtension, ProfilerConfig, log_gpu_memory_usage, simple_timer
 from verl.utils.profiler.performance import reduce_timing, topk_reduce_ratio_min_max
@@ -1079,6 +1081,56 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 # silently ignore if profiler doesn't support memory snapshots
                 pass
 
+    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+    def compute_meta_bonus(self, 
+                           meta_config, 
+                           window: Deque[float], 
+                           probe_data: pd.DataFrame, 
+                           probe: torch.nn.Module, 
+                           batch_size: int = 16):
+        """Calculate and update meta bonus."""
+        assert self._is_actor, "compute_meta_bonus_remote can only be used on the actor worker"
+
+        if self._is_offload_param:
+            load_fsdp_model_to_gpu(self.actor_module_fsdp)
+
+        meta_bonus, bce_curr, new_window = update_meta_bonus(
+            meta_config=meta_config,
+            window=window,
+            tokenizer=self.tokenizer,
+            model=self.actor_module_fsdp,
+            probe_data=probe_data,
+            probe=probe,
+            device=torch.device("cuda", get_device_id()),
+            batch_size=batch_size,
+        )
+
+        if self._is_offload_param:
+            offload_fsdp_model_to_cpu(self.actor_module_fsdp)
+
+        return meta_bonus, bce_curr, new_window
+    
+    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+    def compute_meta_val(self, probe_data: pd.DataFrame, probe: torch.nn.Module, batch_size: int = 16):
+        """Calculate Meta validation loss and accuracy."""
+        assert self._is_actor, "compute_meta_val can only be used on the actor worker"
+        
+        if self._is_offload_param:
+            load_fsdp_model_to_gpu(self.actor_module_fsdp)
+
+        bce_loss, bce_acc = meta_bce_acc_val(
+            tokenizer=self.tokenizer,
+            model=self.actor_module_fsdp,
+            probe_data=probe_data,
+            probe=probe,
+            device=torch.device("cuda", get_device_id()),
+            batch_size=batch_size,
+        )
+
+        if self._is_offload_param:
+            offload_fsdp_model_to_cpu(self.actor_module_fsdp)
+
+        return bce_loss, bce_acc
 
 class CriticWorker(Worker, DistProfilerExtension):
     def __init__(self, config: FSDPCriticConfig):

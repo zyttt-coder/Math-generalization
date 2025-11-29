@@ -21,7 +21,7 @@ This trainer supports model-agonistic model initialization with huggingface
 import json
 import os
 import uuid
-from collections import defaultdict
+from collections import defaultdict, deque
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pprint import pprint
@@ -51,6 +51,7 @@ from verl.trainer.ppo.metric_utils import (
 )
 from verl.trainer.ppo.reward import compute_reward, compute_reward_async
 from verl.trainer.ppo.utils import Role, WorkerType, need_critic, need_reference_policy, need_reward_model
+from verl.utils.meta_utils import process_meta_dataset
 from verl.utils.checkpoint.checkpoint_manager import find_latest_ckpt_path, should_save_ckpt_esi
 from verl.utils.config import omega_conf_to_dataclass
 from verl.utils.debug import marked_timer
@@ -60,6 +61,7 @@ from verl.utils.seqlen_balancing import get_seqlen_balanced_partitions, log_seql
 from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
 
+from probe.train_probe import SimpleProbe
 
 @dataclass
 class ResourcePoolManager:
@@ -337,7 +339,52 @@ class RayPPOTrainer:
         if self.config.algorithm.use_kl_in_reward:
             self.kl_ctrl_in_reward = core_algos.get_kl_controller(self.config.algorithm.kl_ctrl)
 
+        if self.config.algorithm.meta.use_meta:
+            self.meta_bonus = 1
+            self.meta_bce_window = deque(maxlen=self.config.algorithm.meta.window_size)
+        self._load_probe_and_meta_dataset(self.config.algorithm.meta)
         self._create_dataloader(train_dataset, val_dataset, collate_fn, train_sampler)
+    
+    def _load_probe_and_meta_dataset(self, meta_config):
+        """
+        Load and process meta datasets and probe
+        """
+        # read and load probe state dict
+        probe_state_dict = torch.load(meta_config.probe_path, map_location="cpu")['model_state_dict']
+        if "net.weight" in probe_state_dict:
+            probe_hidden_dim, probe_input_dim = 0, probe_state_dict["net.weight"].shape[1]
+        else:
+            assert "net.0.weight" in probe_state_dict
+            probe_hidden_dim, probe_input_dim = probe_state_dict["net.0.weight"]
+        self.probe = SimpleProbe(input_dim=probe_input_dim, hidden_dim=probe_hidden_dim)
+        self.probe.load_state_dict(probe_state_dict)
+        self.probe.eval()
+        # load probe train and val dataset
+        model_name = None
+        if meta_config.train_dataset_path:
+            self.probe_train = meta_config.train_dataset_path.split(",")
+        else:
+            train_paths_and_model_name = os.path.basename(meta_config.probe_path).split("_")
+            train_paths = train_paths_and_model_name[:-1]
+            model_name = train_paths_and_model_name[-1].rsplit(".", 1)[0]
+            self.probe_train = [f"{path}_{model_name}.jsonl" for path in train_paths]
+
+        if meta_config.val_dataset_path:
+            self.probe_val = meta_config.val_dataset_path.split(",")
+        else:
+            val_paths_and_model_name = os.path.basename(meta_config.probe_path).replace("train","val").split("_")
+            val_paths = val_paths_and_model_name[:-1]
+            if model_name:
+                assert model_name == val_paths_and_model_name[-1].rsplit(".", 1)[0], \
+                "The datasets used for meta bonus calculation and validation must come from the same model."
+            else:
+                model_name = val_paths_and_model_name[-1].rsplit(".", 1)[0]
+            self.probe_val = [f"{path}_{model_name}.jsonl" for path in val_paths]
+        # process probe datasets
+        print(self.probe_train)
+        print(self.probe_val)
+        self.probe_train = process_meta_dataset(meta_config.dataset_path_prefix, meta_config.template, self.probe_train)
+        self.probe_val = process_meta_dataset(meta_config.dataset_path_prefix, meta_config.template, self.probe_val)
 
     def _create_dataloader(self, train_dataset, val_dataset, collate_fn, train_sampler: Optional[Sampler]):
         """
@@ -1024,6 +1071,9 @@ class RayPPOTrainer:
                         else:
                             reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
 
+                        if self.config.algorithm.meta.use_meta and not self.config.algorithm.norm_adv_by_std_in_grpo:
+                            reward_tensor = reward_tensor * self.meta_bonus
+
                     # recompute old_log_probs
                     with marked_timer("old_log_prob", timing_raw, color="blue"):
                         old_log_prob = self.actor_rollout_wg.compute_log_prob(batch)
@@ -1092,6 +1142,11 @@ class RayPPOTrainer:
                             config=self.config.algorithm,
                         )
 
+                        if self.config.algorithm.meta.use_meta and self.config.algorithm.norm_adv_by_std_in_grpo:
+                            assert self.config.algorithm.adv_estimator == AdvantageEstimator.GRPO, "Meta scaling can be done on advantages only when using GRPO"
+                            batch.batch["advantages"] *= self.meta_bonus
+                            batch.batch["returns"] *= self.meta_bonus
+
                     # update critic
                     if self.use_critic:
                         with marked_timer("update_critic", timing_raw, color="pink"):
@@ -1135,6 +1190,21 @@ class RayPPOTrainer:
                                 dump_path=rollout_data_dir,
                             )
 
+                if self.config.algorithm.meta.use_meta:
+                    with marked_timer("Meta Reward Update", timing_raw):
+                        self.meta_bonus, meta_bce, self.meta_bce_window = self.actor_rollout_wg.compute_meta_bonus(
+                            self.config.algorithm.meta, 
+                            self.meta_bce_window, 
+                            self.probe_train, 
+                            self.probe
+                        )[0]
+                        metrics.update(
+                            {
+                                "meta_train/meta_bonus": self.meta_bonus,
+                                "meta_train/meta_bce": meta_bce
+                            }
+                        )
+
                 # validate
                 if (
                     self.val_reward_fn is not None
@@ -1143,8 +1213,16 @@ class RayPPOTrainer:
                 ):
                     with marked_timer("testing", timing_raw, color="green"):
                         val_metrics: dict = self._validate()
-                        if is_last_step:
-                            last_val_metrics = val_metrics
+                    with marked_timer("Meta Validation", timing_raw):
+                        meta_val_bce, meta_val_acc = self.actor_rollout_wg.compute_meta_val(self.probe_val, self.probe)[0]
+                        val_metrics.update(
+                            {
+                                "meta_val/meta_bce": meta_val_bce,
+                                "meta_val/meta_acc": meta_val_acc
+                            }
+                        )
+                    if is_last_step:
+                        last_val_metrics = val_metrics
                     metrics.update(val_metrics)
 
                 # Check if the ESI (Elastic Server Instance)/training plan is close to expiration.

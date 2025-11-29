@@ -95,7 +95,7 @@ Answer: """
 
 QWEN_BOXED_TEMPLATE = (
     "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
-    "<|im_start|>user\n{input}\nPlease reason step by step, and put your final answer within \\boxed{{}}.<|im_end|>\n"
+    "<|im_start|>user\n{question}\nPlease reason step by step, and put your final answer within \\boxed{{}}.<|im_end|>\n"
     "<|im_start|>assistant\n"
 )
 
@@ -106,13 +106,13 @@ ORZ_CHAT_TEMPLATE = (
     "<answer> </answer> tags, respectively, i.e., <think> reasoning process here </think>\n"
     "<answer> answer here </answer>. User: You must put your answer inside <answer> </answer> tags, i.e.,\n"
     "<answer> answer here </answer>. And your final answer will be extracted automatically by the \\boxed{{}} tag.\n"
-    "{prompt}\n"
+    "{question}\n"
     "Assistant: <think>\n"
 )
 
-SIMPLERL_ZOO_SIMPLE_TEMPLATE = "Question:\n{input}\nAnswer:\nLet's think step by step.\n"
+SIMPLERL_ZOO_SIMPLE_TEMPLATE = "Question:\n{question}\nAnswer:\nLet's think step by step.\n"
 
-SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE = "Question:\n{input}\nPut your final answer within \\boxed{{}}.\nAnswer:\nLet's think step by step.\n"
+SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE = "Question:\n{question}\nPut your final answer within \\boxed{{}}.\nAnswer:\nLet's think step by step.\n"
 
 GRADER_TEMPLATE = """
 Your job is to look at a question, a gold target, and a predicted answer, and then assign a grade of either ["CORRECT", "INCORRECT", "NOT_ATTEMPTED"].
@@ -195,6 +195,12 @@ C: NOT_ATTEMPTED
 Just return the letters "A", "B", or "C", with no text around it.
 """.strip()
 
+TEMPLATE_MAP = {
+    "qwen_boxed": QWEN_BOXED_TEMPLATE,
+    "orz": ORZ_CHAT_TEMPLATE,
+    "simple": SIMPLERL_ZOO_SIMPLE_TEMPLATE,
+    "simple_boxed": SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE
+}
 
 CHOICE_LETTERS = ["A", "B", "C"]
 CHOICE_STRINGS = ["CORRECT", "INCORRECT", "NOT_ATTEMPTED"]
@@ -244,16 +250,7 @@ class SimpleQAEval:
 
     def __call__(self, sampler):
         def apply_template(row: dict):
-            few_shot_prompt = self.few_shot_prompt.format(question=row.get("problem", ""))
-            if sampler.prompt_format == "qwen_boxed":
-                few_shot_prompt = QWEN_BOXED_TEMPLATE.format(input=row.get("problem", ""))
-            if sampler.prompt_format == "orz":
-                few_shot_prompt = ORZ_CHAT_TEMPLATE.format(prompt=row.get("problem", ""))
-            if sampler.prompt_format == "simple":
-                few_shot_prompt = SIMPLERL_ZOO_SIMPLE_TEMPLATE.format(input=row.get("problem", ""))
-            if sampler.prompt_format == "simple_boxed":
-                few_shot_prompt = SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE.format(input=row.get("problem", ""))
-            return few_shot_prompt
+            return TEMPLATE_MAP.get(sampler.prompt_format, self.few_shot_prompt).format(question=row.get("problem", ""))
         
         def apply_grade_sample(result_with_problem_answer) -> str:
             question, target, predicted_answer = result_with_problem_answer

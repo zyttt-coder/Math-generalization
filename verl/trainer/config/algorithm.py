@@ -14,10 +14,11 @@
 
 from dataclasses import dataclass, field
 from typing import Any, Optional
+import warnings
 
 from verl.base_config import BaseConfig
 
-__all__ = ["AlgoConfig", "FilterGroupsConfig", "KLControlConfig"]
+__all__ = ["AlgoConfig", "FilterGroupsConfig", "KLControlConfig", "MetaConfig"]
 
 
 @dataclass
@@ -55,6 +56,57 @@ class FilterGroupsConfig(BaseConfig):
     metric: Optional[str] = None
     max_num_gen_batches: int = 0
 
+@dataclass
+class MetaConfig(BaseConfig):
+    """Configuration for meta guidance.
+
+    Args:
+        use_meta (bool): Whether to enable meta guidance. Default: False.
+        probe_path (Optional[str]): Probe classifier path for meta guidance.
+            Required when use_meta == True.
+        template (Optional[str]): Template applied to train and val data for meta bonus calculation and validation.
+            Required when use_meta == True.
+        dataset_path_prefix (Optional[str]): Prefix used to resolve train/val dataset paths. 
+            Required when use_meta == True.
+        train_dataset_path (Optional[str]): Dataset path to calculate meta bonus.
+            If not specified, will be inferred from "probe_path" combined with
+            dataset_path_prefix.
+        val_dataset_path (Optional[str]): Validation dataset path for meta guidance.
+            If not specified, will be inferred from "probe_path" combined with
+            dataset_path_prefix.
+        alpha (float): Meta guidance discount. Default: 1.0.
+        window_size (int): Sliding window size. Default: 3.
+    """
+
+    use_meta: bool = False
+    probe_path: Optional[str] = None
+    template: Optional[str] = None
+    dataset_path_prefix: Optional[str] = None
+    train_dataset_path: Optional[str] = None
+    val_dataset_path: Optional[str] = None
+    alpha: float = 1.0
+    window_size: int = 3
+
+    def __post_init__(self):
+        if self.use_meta:
+            if not self.template:
+                raise ValueError("MetaConfig: 'template' is required when 'use_meta' is True.")
+            if not self.probe_path:
+                raise ValueError("MetaConfig: 'probe_path' is required when 'use_meta' is True.")
+            if not self.dataset_path_prefix:
+                raise ValueError("MetaConfig: 'dataset_path_prefix' is required when 'use_meta' is True.")
+            if not self.train_dataset_path:
+                warnings.warn(
+                    "MetaConfig: 'train_dataset_path' not provided — it will be inferred from "
+                    "'probe_path' and 'dataset_path_prefix'.",
+                    UserWarning, stacklevel=2
+                )
+            if not self.val_dataset_path:
+                warnings.warn(
+                    "MetaConfig: 'val_dataset_path' not provided — it will be inferred from "
+                    "'probe_path' and 'dataset_path_prefix'.",
+                    UserWarning, stacklevel=2
+                )
 
 @dataclass
 class AlgoConfig(BaseConfig):
@@ -72,7 +124,8 @@ class AlgoConfig(BaseConfig):
         kl_ctrl (KLControlConfig): KL control configuration.
         use_pf_ppo (bool): Whether to enable preference feedback PPO.
         pf_ppo (dict[str, Any]): Preference feedback PPO settings.
-        filter_groups (Optional[FilterGroupsConfig]): Filter groups configuration, used in DAPO and Entropy
+        filter_groups (Optional[FilterGroupsConfig]): Filter groups configuration, used in DAPO and Entropy.
+        meta (MetaConfig): Meta guidance configuration.
     """
 
     gamma: float = 1.0
@@ -85,3 +138,4 @@ class AlgoConfig(BaseConfig):
     use_pf_ppo: bool = False
     pf_ppo: dict[str, Any] = field(default_factory=dict)
     filter_groups: Optional[FilterGroupsConfig] = None
+    meta: MetaConfig = field(default_factory=MetaConfig)

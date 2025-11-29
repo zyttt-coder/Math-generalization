@@ -12,11 +12,16 @@ from tqdm import tqdm
 
 class HiddenPtDataset(Dataset):
     """Loads items from .pt file into memory."""
-    def __init__(self, path: str, layers: List[int] = None):
+    def __init__(self, source, layers: List[int] = None):
         self.items = []  # list of tuples (stacked_hidden_states_tensor [num_layers, hidden_dim], label)
         self.layers = layers
-        if path:
-            d = torch.load(path, map_location='cpu', weights_only=False)
+        if source:
+            if isinstance(source, str):
+                d = torch.load(source, map_location="cpu", weights_only=False)
+            elif isinstance(source, dict):
+                d = source
+            else:
+                raise TypeError("source must be either a file path (str) or a dict.")
             for k in sorted(d.keys()):
                 entry = d[k]
                 # collect layer keys (exclude 'label')
@@ -29,6 +34,7 @@ class HiddenPtDataset(Dataset):
                 # gather tensors for requested layers
                 tensors = []
                 for layer in sorted_layers:
+                    assert layer in entry, f"Layer {layer} not found in entry {k}"
                     t = entry[layer]
                     if not torch.is_tensor(t):
                         t = torch.tensor(t)
