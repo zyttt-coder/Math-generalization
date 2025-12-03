@@ -27,8 +27,10 @@ from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 import verl.utils.torch_functional as verl_F
 from verl import DataProto
 from verl.trainer.ppo.core_algos import agg_loss, get_policy_loss_fn, kl_penalty
+from verl.trainer.config import MetaConfig
 from verl.utils.device import get_device_id, get_device_name, is_cuda_available, is_npu_available
 from verl.utils.fsdp_utils import FSDPModule, fsdp2_clip_grad_norm_
+from verl.utils.meta_utils import compute_probe_bce_regularizer
 from verl.utils.profiler import GPUMemoryLogger
 from verl.utils.py_functional import append_to_dict
 from verl.utils.seqlen_balancing import prepare_dynamic_batch, restore_dynamic_batch
@@ -58,12 +60,16 @@ class DataParallelPPOActor(BasePPOActor):
         actor_optimizer (torch.optim.Optimizer, optional): Actor optimizer. Defaults to None.
     """
 
-    def __init__(self, config: ActorConfig, actor_module: nn.Module, actor_optimizer: torch.optim.Optimizer = None):
+    def __init__(self, config: ActorConfig, actor_module: nn.Module, actor_optimizer: torch.optim.Optimizer = None, **kwargs):
         """When optimizer is None, it is Reference Policy"""
         super().__init__(config)
         self.actor_module = actor_module
         self.actor_optimizer = actor_optimizer
         role = "Ref" if actor_optimizer is None else "Actor"
+
+        self.probe = kwargs.get("probe", None)
+        self.probe_train = kwargs.get("probe_train", None)
+        self.tokenizer = kwargs.get("tokenizer", None)
 
         self.use_remove_padding = self.config.get("use_remove_padding", False)
         if torch.distributed.get_rank() == 0:
@@ -487,8 +493,20 @@ class DataParallelPPOActor(BasePPOActor):
                     )
                     append_to_dict(metrics, micro_batch_metrics)
 
+                mini_batch_metrics = {}
+                if self.config.meta.use_meta:
+                    bce_reg_loss = compute_probe_bce_regularizer(
+                        tokenizer=self.tokenizer,
+                        model=self.actor_module,
+                        probe_data=self.probe_train,
+                        probe=self.probe,
+                        device=torch.device("cuda", get_device_id())
+                    )
+                    mini_batch_metrics.update({"actor/bce_loss": bce_reg_loss.detach().item()})
+                    bce_loss_coef = self.config.meta.alpha / len(mini_batches)
+                    (bce_loss_coef * bce_reg_loss).backward()
                 grad_norm = self._optimizer_step()
-                mini_batch_metrics = {"actor/grad_norm": grad_norm.detach().item()}
+                mini_batch_metrics.update({"actor/grad_norm": grad_norm.detach().item()})
                 append_to_dict(metrics, mini_batch_metrics)
         self.actor_optimizer.zero_grad()
         return metrics

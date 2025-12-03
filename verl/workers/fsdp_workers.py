@@ -85,7 +85,7 @@ from verl.utils.fsdp_utils import (
 )
 from verl.utils.import_utils import import_external_libs
 from verl.utils.memory_utils import aggressive_empty_cache
-from verl.utils.meta_utils import update_meta_bonus, meta_bce_acc_val
+from verl.utils.meta_utils import meta_bce_acc_val, process_meta_dataset
 from verl.utils.model import compute_position_id_with_mask, convert_weight_keys
 from verl.utils.profiler import DistProfiler, DistProfilerExtension, ProfilerConfig, log_gpu_memory_usage, simple_timer
 from verl.utils.profiler.performance import reduce_timing, topk_reduce_ratio_min_max
@@ -93,6 +93,7 @@ from verl.utils.py_functional import convert_to_regular_types
 from verl.workers.config import FSDPCriticConfig, FSDPEngineConfig, HFModelConfig, RolloutConfig
 from verl.workers.rollout import get_rollout_class
 from verl.workers.sharding_manager.fsdp_ulysses import FSDPUlyssesShardingManager
+from probe.train_probe import SimpleProbe
 
 logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "WARN"))
@@ -269,6 +270,36 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         if self._is_ref and self.config.ref.log_prob_micro_batch_size is not None:
             self.config.ref.log_prob_micro_batch_size //= self.device_mesh.size() // self.ulysses_sequence_parallel_size
             self.config.ref.log_prob_micro_batch_size_per_gpu = self.config.ref.log_prob_micro_batch_size
+
+        if self._is_actor:
+            self._load_probe_train(self.config.actor.meta)
+
+    def _load_probe_train(self, meta_config):
+        """
+        Load and process train meta dataset and probe
+        """
+        # read and load probe state dict
+        probe_state_dict = torch.load(meta_config.probe_path, map_location="cpu")['model_state_dict']
+        if "net.weight" in probe_state_dict:
+            probe_hidden_dim, probe_input_dim = 0, probe_state_dict["net.weight"].shape[1]
+        else:
+            assert "net.0.weight" in probe_state_dict
+            probe_hidden_dim, probe_input_dim = probe_state_dict["net.0.weight"]
+        self.probe = SimpleProbe(input_dim=probe_input_dim, hidden_dim=probe_hidden_dim)
+        self.probe.load_state_dict(probe_state_dict)
+        self.probe = self.probe.to(get_device_id())
+        self.probe.eval()
+        for p in self.probe.parameters():
+            p.requires_grad_(False)
+        # load probe train dataset
+        if meta_config.train_dataset_path:
+            self.probe_train = meta_config.train_dataset_path.split(",")
+        else:
+            train_paths_and_model_name = os.path.basename(meta_config.probe_path).split("_")
+            train_paths = train_paths_and_model_name[:-1]
+            model_name = train_paths_and_model_name[-1].rsplit(".", 1)[0]
+            self.probe_train = [f"{path}_{model_name}.jsonl" for path in train_paths]
+        self.probe_train = process_meta_dataset(meta_config.dataset_path_prefix, meta_config.template, self.probe_train)
 
     def _build_model_optimizer(
         self,
@@ -762,7 +793,12 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         if self._is_actor:
             actor_cfg = omega_conf_to_dataclass(self.config.actor)
             self.actor = DataParallelPPOActor(
-                config=actor_cfg, actor_module=self.actor_module_fsdp, actor_optimizer=self.actor_optimizer
+                config=actor_cfg,   
+                actor_module=self.actor_module_fsdp, 
+                actor_optimizer=self.actor_optimizer,
+                tokenizer=self.tokenizer,
+                probe=self.probe, 
+                probe_train=self.probe_train,
             )
 
         if self._is_rollout:
@@ -1080,35 +1116,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             except Exception:
                 # silently ignore if profiler doesn't support memory snapshots
                 pass
-
-    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
-    def compute_meta_bonus(self, 
-                           meta_config, 
-                           window: Deque[float], 
-                           probe_data: pd.DataFrame, 
-                           probe: torch.nn.Module, 
-                           batch_size: int = 16):
-        """Calculate and update meta bonus."""
-        assert self._is_actor, "compute_meta_bonus_remote can only be used on the actor worker"
-
-        if self._is_offload_param:
-            load_fsdp_model_to_gpu(self.actor_module_fsdp)
-
-        meta_bonus, bce_curr, new_window = update_meta_bonus(
-            meta_config=meta_config,
-            window=window,
-            tokenizer=self.tokenizer,
-            model=self.actor_module_fsdp,
-            probe_data=probe_data,
-            probe=probe,
-            device=torch.device("cuda", get_device_id()),
-            batch_size=batch_size,
-        )
-
-        if self._is_offload_param:
-            offload_fsdp_model_to_cpu(self.actor_module_fsdp)
-
-        return meta_bonus, bce_curr, new_window
     
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def compute_meta_val(self, probe_data: pd.DataFrame, probe: torch.nn.Module, batch_size: int = 16):

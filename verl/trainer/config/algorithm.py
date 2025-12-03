@@ -75,7 +75,6 @@ class MetaConfig(BaseConfig):
             If not specified, will be inferred from "probe_path" combined with
             dataset_path_prefix.
         alpha (float): Meta guidance discount. Default: 1.0.
-        window_size (int): Sliding window size. Default: 3.
     """
 
     use_meta: bool = False
@@ -85,7 +84,6 @@ class MetaConfig(BaseConfig):
     train_dataset_path: Optional[str] = None
     val_dataset_path: Optional[str] = None
     alpha: float = 1.0
-    window_size: int = 3
 
     def __post_init__(self):
         if self.use_meta:
@@ -125,7 +123,6 @@ class AlgoConfig(BaseConfig):
         use_pf_ppo (bool): Whether to enable preference feedback PPO.
         pf_ppo (dict[str, Any]): Preference feedback PPO settings.
         filter_groups (Optional[FilterGroupsConfig]): Filter groups configuration, used in DAPO and Entropy.
-        meta (MetaConfig): Meta guidance configuration.
     """
 
     gamma: float = 1.0
@@ -138,4 +135,3 @@ class AlgoConfig(BaseConfig):
     use_pf_ppo: bool = False
     pf_ppo: dict[str, Any] = field(default_factory=dict)
     filter_groups: Optional[FilterGroupsConfig] = None
-    meta: MetaConfig = field(default_factory=MetaConfig)

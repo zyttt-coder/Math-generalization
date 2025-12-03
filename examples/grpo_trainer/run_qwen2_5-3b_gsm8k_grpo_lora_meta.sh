@@ -4,11 +4,6 @@ export RAY_TMPDIR=/data/ytzhang/ray_spill
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
-    algorithm.meta.use_meta=True \
-    algorithm.meta.dataset_path_prefix=/data/ytzhang/completions \
-    algorithm.meta.template=qwen_boxed \
-    algorithm.meta.alpha=100.0 \
-    algorithm.meta.probe_path=/model/ytzhang/probe_classifier/csqa-train_openbookqa-train_trivia-train_nq-train_Qwen2.5-1.5B.pt \
     data.train_files=$HOME/simpleRL-reason/train/data/simplelr_math_35/train.parquet \
     data.val_files=$HOME/simpleRL-reason/train/data/simplelr_math_35/test.parquet \
     data.n_samples=-1 \
@@ -31,6 +26,11 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.fsdp_config.param_offload=False \
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
     actor_rollout_ref.actor.fsdp_config.model_dtype=bfloat16 \
+    actor_rollout_ref.actor.meta.use_meta=True \
+    actor_rollout_ref.actor.meta.dataset_path_prefix=/data/ytzhang/completions \
+    actor_rollout_ref.actor.meta.template=qwen_boxed \
+    actor_rollout_ref.actor.meta.alpha=0.001 \
+    actor_rollout_ref.actor.meta.probe_path=/model/ytzhang/probe_classifier/csqa-train_openbookqa-train_trivia-train_nq-train_Qwen2.5-1.5B.pt \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=40 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=2 \
     actor_rollout_ref.rollout.name=vllm \
@@ -43,7 +43,7 @@ python3 -m verl.trainer.main_ppo \
     algorithm.use_kl_in_reward=False \
     custom_reward_function.path=$HOME/verl/verl/utils/reward_score/simplerl_zoo.py \
     custom_reward_function.name=compute_score \
-    trainer.default_local_dir=/model/ytzhang/qwen2.5-1.5B-grpo-alpha-1-window-3 \
+    trainer.default_local_dir=/model/ytzhang/qwen2.5-1.5B-grpo-alpha-0.001 \
     trainer.critic_warmup=0 \
     trainer.logger='["console","wandb"]' \
     trainer.project_name='verl_grpo_simplerl_zoo' \

@@ -6,7 +6,7 @@ import transformers
 
 from torch import nn
 from tqdm import tqdm
-from typing import Deque, Tuple
+from typing import Tuple
 from collections import defaultdict
 from contextlib import contextmanager
 from torch.utils.data import DataLoader
@@ -63,7 +63,7 @@ def get_probe_hidden_state(
         layers_to_process = sorted(list(layers_to_process))
     internal_info = {"hidden_state": defaultdict(dict)}
 
-    for start in tqdm(range(0, len(probe_data), batch_size), desc="get_probe_hidden_state"):
+    for start in range(0, len(probe_data), batch_size):
         end = min(start + batch_size, len(probe_data))
         batch = probe_data.iloc[start:end]
 
@@ -100,42 +100,6 @@ def get_probe_hidden_state(
 
     return internal_info["hidden_state"]
 
-def update_meta_bonus(meta_config, 
-                      window: Deque[float], 
-                      tokenizer: transformers.PreTrainedTokenizerBase, 
-                      model: nn.Module, 
-                      probe_data: pd.DataFrame, 
-                      probe: nn.Module,
-                      device: torch.device,
-                      batch_size=16) -> Tuple[float, float, Deque[float]]:
-    hidden_state_ds = HiddenPtDataset(get_probe_hidden_state(tokenizer, device, model, probe_data))
-    hidden_state_dl = DataLoader(hidden_state_ds, batch_size=batch_size, shuffle=False, collate_fn=collate_batch)
-
-    loss_fn = nn.BCEWithLogitsLoss()
-    total_loss = 0
-
-    with probe_on_device(probe, device), torch.no_grad():
-        for xb, yb in hidden_state_dl:
-            xb = xb.to(device)
-            yb = yb.to(device)
-            preds = probe(xb)
-            loss = loss_fn(preds, yb)
-            total_loss += loss.item() * xb.size(0)
-    
-    bce_curr = total_loss / len(hidden_state_ds)
-
-    meta_signal = 0
-    if len(window) == 0:
-        window.append(bce_curr)
-    else:
-        old_best = window.pop()
-        new_best = min(old_best, bce_curr)
-        window.append(new_best)
-        meta_signal = min(0, old_best - bce_curr)
-    meta_bonus = 1 + meta_config.alpha*meta_signal
-    del hidden_state_ds, hidden_state_dl
-    return meta_bonus , bce_curr , window
-
 def meta_bce_acc_val(
         tokenizer: transformers.PreTrainedTokenizerBase, 
         model: nn.Module, 
@@ -171,3 +135,58 @@ def meta_bce_acc_val(
     del hidden_state_ds, hidden_state_dl
     return bce_loss, bce_acc
 
+def compute_probe_bce_regularizer(
+        tokenizer: transformers.PreTrainedTokenizerBase,
+        model: nn.Module,
+        probe_data: pd.DataFrame,
+        probe: nn.Module,
+        device: torch.device,
+        batch_size: int = 10,
+        max_length: int = 512,
+        text_column: str = "templated_prompt",
+        label_column: str = "is_correct",
+        layers_to_process=None,
+) -> torch.Tensor:
+    loss_fn = nn.BCEWithLogitsLoss(reduction="sum")
+    total_loss = 0.0
+    total_examples = 0
+
+    if layers_to_process is not None:
+        layers_to_process = sorted(list(layers_to_process))
+
+    for start in tqdm(range(0, len(probe_data), batch_size),
+                       desc="get_train_hidden_state", 
+                       disable=(torch.distributed.get_rank() != 0)):
+        end = min(start + batch_size, len(probe_data))
+        batch = probe_data.iloc[start:end]
+        texts = batch[text_column].tolist()
+        labels = batch[label_column].values.astype(np.float32)
+        labels = torch.from_numpy(labels).to(device)
+        with temp_padding_side(tokenizer, "left") as tknz:
+            enc = tknz(
+                texts,
+                padding=True,
+                return_tensors="pt",
+                max_length=max_length,
+                truncation=True,
+            )
+        enc = {k: v.to(device) for k, v in enc.items()}
+        outputs = model(
+            **enc,
+            output_hidden_states=True,
+            use_cache=False,
+        )
+        hidden_states = outputs.hidden_states
+        if layers_to_process is None:
+            layers_to_process = list(range(len(hidden_states) - 1))
+        selected = [hidden_states[layer][:, -2, :] for layer in layers_to_process]
+        h = torch.cat(selected, dim=-1).to(torch.float32)
+
+        logits = probe(h)
+        loss = loss_fn(logits, labels)
+
+        total_loss = total_loss + loss
+        total_examples += labels.size(0)
+
+    bce_loss = total_loss / total_examples
+    return bce_loss
