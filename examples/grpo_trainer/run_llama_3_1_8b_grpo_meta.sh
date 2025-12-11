@@ -1,14 +1,10 @@
 set -x
-export CUDA_VISIBLE_DEVICES=0,1,2,3
+export CUDA_VISIBLE_DEVICES=0,2,6,7
 export RAY_TMPDIR=/data/ytzhang/ray_spill
 export REWORD_FUNCTION_TYPE="independent"
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
-    algorithm.meta.use_meta=True \
-    algorithm.meta.dataset_path_prefix=/data/ytzhang/completions \
-    algorithm.meta.template=simple_boxed \
-    algorithm.meta.probe_path=/model/ytzhang/probe_classifier/arc-train_csqa-train_openbookqa-train_trivia-train_nq-train_Llama-3.1-8B.pt \
     data.train_files=$HOME/simpleRL-reason/train/data/simplelr_abel_boxed_gsm8k_level1/train.parquet \
     data.val_files=$HOME/simpleRL-reason/train/data/simplelr_abel_boxed_gsm8k_level1/test.parquet \
     data.n_samples=-1 \
@@ -22,15 +18,18 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.optim.lr=1e-6 \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=32 \
-    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=2 \
-    actor_rollout_ref.actor.use_kl_loss=True \
-    actor_rollout_ref.actor.kl_loss_coef=0.001 \
-    actor_rollout_ref.actor.kl_loss_type=low_var_kl \
+    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=1 \
+    actor_rollout_ref.actor.use_kl_loss=False \
     actor_rollout_ref.actor.entropy_coeff=0.001 \
     actor_rollout_ref.model.enable_gradient_checkpointing=True \
     actor_rollout_ref.actor.fsdp_config.param_offload=False \
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
     actor_rollout_ref.actor.fsdp_config.model_dtype=bfloat16 \
+    actor_rollout_ref.actor.meta.use_meta=True \
+    actor_rollout_ref.actor.meta.dataset_path_prefix=/data/ytzhang/completions \
+    actor_rollout_ref.actor.meta.template=simple_boxed \
+    actor_rollout_ref.actor.meta.alpha=0.001 \
+    actor_rollout_ref.actor.meta.probe_path=/model/ytzhang/probe_classifier/arc-train_csqa-train_openbookqa-train_trivia-train_nq-train_Llama-3.1-8B.pt \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=10 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=2 \
     actor_rollout_ref.rollout.name=vllm \
@@ -43,7 +42,7 @@ python3 -m verl.trainer.main_ppo \
     algorithm.use_kl_in_reward=False \
     custom_reward_function.path=$HOME/verl/verl/utils/reward_score/simplerl_zoo.py \
     custom_reward_function.name=compute_score \
-    trainer.default_local_dir=/model/ytzhang/llama3.1-8B-grpo-alpha-1-window-3 \
+    trainer.default_local_dir=/model/ytzhang/llama3.1-8B-grpo-alpha-0.001-nokl \
     trainer.critic_warmup=0 \
     trainer.logger='["console","wandb"]' \
     trainer.project_name='verl_grpo_simplerl_zoo' \

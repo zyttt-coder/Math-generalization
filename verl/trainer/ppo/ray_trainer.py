@@ -352,7 +352,7 @@ class RayPPOTrainer:
             probe_hidden_dim, probe_input_dim = 0, probe_state_dict["net.weight"].shape[1]
         else:
             assert "net.0.weight" in probe_state_dict
-            probe_hidden_dim, probe_input_dim = probe_state_dict["net.0.weight"]
+            probe_hidden_dim, probe_input_dim = probe_state_dict["net.0.weight"].shape
         self.probe = SimpleProbe(input_dim=probe_input_dim, hidden_dim=probe_hidden_dim)
         self.probe.load_state_dict(probe_state_dict)
         self.probe.eval()

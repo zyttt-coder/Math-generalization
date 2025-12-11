@@ -1,4 +1,4 @@
-<div align="center">
+<!-- <div align="center">
  👋 Hi, everyone! 
     verl is a RL training library initiated by <b>ByteDance Seed team</b> and maintained by the verl community.
     <br>
@@ -260,4 +260,6 @@ Founded in 2023, ByteDance Seed Team is dedicated to crafting the industry's mos
 </div>
 ---
 
-We are HIRING! Send us an [email](mailto:the.verl.project@gmail.com) if you are interested in internship/FTE opportunities in RL for agents.
+We are HIRING! Send us an [email](mailto:the.verl.project@gmail.com) if you are interested in internship/FTE opportunities in RL for agents. -->
+
+Code adapted from [VERL](https://github.com/volcengine/verl), [understand-r1-zero](https://github.com/sail-sg/understand-r1-zero), [LRM-FactEval](https://github.com/THU-KEG/LRM-FactEval)

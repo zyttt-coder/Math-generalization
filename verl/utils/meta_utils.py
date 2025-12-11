@@ -154,9 +154,7 @@ def compute_probe_bce_regularizer(
     if layers_to_process is not None:
         layers_to_process = sorted(list(layers_to_process))
 
-    for start in tqdm(range(0, len(probe_data), batch_size),
-                       desc="get_train_hidden_state", 
-                       disable=(torch.distributed.get_rank() != 0)):
+    for start in range(0, len(probe_data), batch_size):
         end = min(start + batch_size, len(probe_data))
         batch = probe_data.iloc[start:end]
         texts = batch[text_column].tolist()

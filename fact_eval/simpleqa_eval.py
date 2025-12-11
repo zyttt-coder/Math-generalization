@@ -8,20 +8,19 @@ import vllm
 from transformers import AutoTokenizer
 
 PATH_MAP = {
-    "simpleqa": "./simple_qa_test_set.csv",
-    "trivia": "~/simpleRL-reason/train/data/qa_eval/trivia.csv",
-    "nq": "~/simpleRL-reason/train/data/qa_eval/nq.csv", 
-    "sciq": "~/simpleRL-reason/train/data/qa_eval/sciq.csv",
-    "trivia-train": "~/simpleRL-reason/train/data/probe_train/trivia.csv",
-    "trivia-val": "~/simpleRL-reason/train/data/probe_val/trivia.csv",
-    "nq-train": "~/simpleRL-reason/train/data/probe_train/nq.csv",
-    "nq-val": "~/simpleRL-reason/train/data/probe_val/nq.csv",
-    "arc-train": "~/simpleRL-reason/train/data/probe_train/arc.csv",
-    "arc-val": "~/simpleRL-reason/train/data/probe_val/arc.csv",
-    "csqa-train": "~/simpleRL-reason/train/data/probe_train/csqa.csv",
-    "csqa-val": "~/simpleRL-reason/train/data/probe_val/csqa.csv",
-    "openbookqa-train": "~/simpleRL-reason/train/data/probe_train/openbookqa.csv",
-    "openbookqa-val": "~/simpleRL-reason/train/data/probe_val/openbookqa.csv"
+    "trivia": "~/verl/datasets/data/qa_eval/trivia.csv",
+    "nq": "~/verl/datasets/data/qa_eval/nq.csv", 
+    "sciq": "~/verl/datasets/data/qa_eval/sciq.csv",
+    "trivia-train": "~/verl/datasets/data/probe_train/trivia.csv",
+    "trivia-val": "~/verl/datasets/data/probe_val/trivia.csv",
+    "nq-train": "~/verl/datasets/data/probe_train/nq.csv",
+    "nq-val": "~/verl/datasets/data/probe_val/nq.csv",
+    "arc-train": "~/verl/datasets/data/probe_train/arc.csv",
+    "arc-val": "~/verl/datasets/data/probe_val/arc.csv",
+    "csqa-train": "~/verl/datasets/data/probe_train/csqa.csv",
+    "csqa-val": "~/verl/datasets/data/probe_val/csqa.csv",
+    "openbookqa-train": "~/verl/datasets/data/probe_train/openbookqa.csv",
+    "openbookqa-val": "~/verl/datasets/data/probe_val/openbookqa.csv"
 }
 
 GENERAL_FEW_SHOT = """Q: What's the name of the women's liberal arts college in Cambridge, Massachusetts?
