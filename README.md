@@ -3,7 +3,7 @@
     verl is a RL training library initiated by <b>ByteDance Seed team</b> and maintained by the verl community.
     <br>
     <br>
-</div>
+</div> 
 
 <div align="center">
 
@@ -19,31 +19,24 @@
 
 ![seed logo](https://github.com/user-attachments/assets/c42e675e-497c-4508-8bb9-093ad4d1f216)
 
-<h1 style="text-align: center;">verl: Volcano Engine Reinforcement Learning for LLMs</h1>
+-->
 
-verl is a flexible, efficient and production-ready RL training library for large language models (LLMs).
+<h1 style="text-align: center;">Generalization of Math reasoning to Factual QA</h1>
 
-verl is the open-source version of **[HybridFlow: A Flexible and Efficient RLHF Framework](https://arxiv.org/abs/2409.19256v2)** paper.
+## Introduction
 
-verl is flexible and easy to use with:
-
-- **Easy extension of diverse RL algorithms**: The hybrid-controller programming model enables flexible representation and efficient execution of complex post-training dataflows. Build RL dataflows such as GRPO, PPO in a few lines of code.
-
-- **Seamless integration of existing LLM infra with modular APIs**: Decouples computation and data dependencies, enabling seamless integration with existing LLM frameworks, such as FSDP, Megatron-LM, vLLM, SGLang, etc
-
-- **Flexible device mapping**: Supports various placement of models onto different sets of GPUs for efficient resource utilization and scalability across different cluster sizes.
-
-- Ready integration with popular HuggingFace models
-
-verl is fast with:
-
-- **State-of-the-art throughput**: SOTA LLM training and inference engine integrations and SOTA RL throughput.
-
-- **Efficient actor model resharding with 3D-HybridEngine**: Eliminates memory redundancy and significantly reduces communication overhead during transitions between training and generation phases.
+Recent studies have shown that while **Zero-style GRPO** effectively enhances the math reasoning capabilities of base LLMs, it simultaneously degrades factuality: models begin producing repeated incorrect answers, overwriting correct facts with erroneous ones, and generally exhibiting **reduced reliability when performing reasoning on factual QA tasks** ([Yao et al.](https://arxiv.org/abs/2505.23646), [Zhao et al.](https://arxiv.org/abs/2503.17979)). Existing approaches attempt to mitigate this issue by constructing factual reasoning datasets for GRPO training ([Ren et al.](https://arxiv.org/abs/2506.19807)), but such methods require cold start and complex factual reward designs ([Chen et al.](https://arxiv.org/abs/2508.05618), [Li & Ng](https://arxiv.org/abs/2505.24630)), incur substantial computational cost, and introduce unknown effects on mathematical reasoning performance. *To reduce training cost while preserving the gains in math reasoning, we aim to improve the GRPO training process so that the model maintains strong mathematical reasoning ability and achieves more reliable factual reasoning*.
 
 </p>
 
-## News
+## Preliminary Experiments
+![preliminary](assets/preliminary.png)
+In our preliminary experiments, we aim to verify the factuality degradation that occurs when LLMs undergo zero-style GRPO training on mathematical datasets. We begin by selecting a trained [Mistral-v1-7B](https://huggingface.co/hkust-nlp/Mistral-7B-v0.1-SimpleRL-Zoo) model from Hugging Face, and we further train two base models—Qwen2.5-1.5B and Llama3.1-8B—using [SimpleRL-Zoo data](https://huggingface.co/datasets/hkust-nlp/SimpleRL-Zoo-Data) at different difficulty levels. We then evaluate these models alongside their pretrained counterparts on factual QA benchmarks (TriviaQA, NQ, and SciQ. Data is processed from [Multi-Source Dataset](https://github.com/hkust-nlp/Universal_Truthfulness_Hyperplane/tree/main/data)). For the pretrained base models, we decode with **few-shot prompts**, while for the GRPO-trained models we evaluate both **few-shot prompting** and **reasoning prompting** (see `fact_eval/simpleqa_eval.py` for details). Results are shown below.
+
+
+
+
+<!--
 - [2025/08] verl is presented in the [PyTorch Expert Exchange Webinar](https://www.youtube.com/watch?v=Vd79NmmqY3Q&t=2s). [Slides](https://github.com/eric-haibin-lin/verl-community/blob/main/slides/verl_talk_pytorch_2025_08.pdf) available.
 - [2025/07] The [ReTool](https://arxiv.org/pdf/2504.11536) recipe is fully open sourced. [Blog](https://www.notion.so/verl-reTool-recipe-Using-multi-round-conversations-and-code-sandboxing-to-improve-the-math-of-large-23a8b5b7feba80b386b2e5b5e3c1cde0)
 - [2025/07] The first verl meetup will be held at ICML Vancouver on July 16th! Please [join us](https://lu.ma/0ek2nyao) if you are at ICML! (onsite only)
