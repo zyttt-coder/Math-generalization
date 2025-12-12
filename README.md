@@ -32,6 +32,45 @@ Recent studies have shown that while **Zero-style GRPO** effectively enhances th
 ## Preliminary Experiments
 ![preliminary](assets/preliminary.png)
 In our preliminary experiments, we aim to verify the factuality degradation that occurs when LLMs undergo zero-style GRPO training on mathematical datasets. We begin by selecting a trained [Mistral-v1-7B](https://huggingface.co/hkust-nlp/Mistral-7B-v0.1-SimpleRL-Zoo) model from Hugging Face, and we further train two base models—Qwen2.5-1.5B and Llama3.1-8B—using [SimpleRL-Zoo data](https://huggingface.co/datasets/hkust-nlp/SimpleRL-Zoo-Data) at different difficulty levels. We then evaluate these models alongside their pretrained counterparts on factual QA benchmarks (TriviaQA, NQ, and SciQ. Data is processed from [Multi-Source Dataset](https://github.com/hkust-nlp/Universal_Truthfulness_Hyperplane/tree/main/data)). For the pretrained base models, we decode with **few-shot prompts**, while for the GRPO-trained models we evaluate both **few-shot prompting** and **reasoning prompting** (see `fact_eval/simpleqa_eval.py` for details). Results are shown below.
+<table>
+<tr>
+  <th></th><th>triviaQA</th><th>nq</th><th>sciq</th>
+</tr>
+
+<tr>
+  <td>Qwen2.5-1.5B</td><td>0.431</td><td>0.214</td><td>0.64</td>
+</tr>
+<tr>
+  <td>Qwen2.5-1.5B-GRPO (w. r)</td><td>0.367</td><td>0.179</td><td>0.541</td>
+</tr>
+<tr  style="border-bottom: 1px solid;">
+  <td>Qwen2.5-1.5B-GRPO (w.o. r)</td>
+  <td>0.427</td><td>0.217</td><td>0.637</td>
+</tr>
+
+<tr>
+  <td>Llama3.1-8B</td><td>0.776</td><td>0.334</td><td>0.707</td>
+</tr>
+<tr>
+  <td>Llama3.1-8B-GRPO (w. r)</td><td>0.46</td><td>0.221</td><td>0.509</td>
+</tr>
+<tr style="border-bottom: 1px solid;">
+  <td>Llama3.1-8B-GRPO (w.o. r)</td>
+  <td>0.775</td><td>0.335</td><td>0.706</td>
+</tr>
+
+<tr>
+  <td>Mistral-v1-7B</td><td>0.754</td><td>0.34</td><td>0.685</td>
+</tr>
+<tr>
+  <td>Mistral-v1-7B-GRPO (w. r)</td><td>0.611</td><td>0.271</td><td>0.51</td>
+</tr>
+<tr style="border-bottom: 1px solid;">
+  <td>Mistral-v1-7B-GRPO (w.o. r)</td>
+  <td>0.756</td><td>0.357</td><td>0.691</td>
+</tr>
+</table>
+
 
 
 
