@@ -37,13 +37,37 @@ In our preliminary experiments, we aim to verify the factuality degradation that
 | Qwen2.5-1.5B                | 0.431    | 0.214 | 0.64   |
 | Qwen2.5-1.5B-GRPO (w. r)    | 0.367    | 0.179 | 0.541  |
 | Qwen2.5-1.5B-GRPO (w.o. r)  | 0.427    | 0.217 | 0.637  |
-|-----------------------------|----------|--------|--------|
 | Llama3.1-8B                 | 0.776    | 0.334 | 0.707  |
 | Llama3.1-8B-GRPO (w. r)     | 0.46     | 0.221 | 0.509  |
 | Llama3.1-8B-GRPO (w. r)     | 0.775    | 0.335 | 0.706  |
 | Mistral-v1-7B               | 0.754    | 0.34  | 0.685  |
 | Mistral-v1-7B-GRPO (w. r)   | 0.611    | 0.271 | 0.51   |
 | Mistral-v1-7B-GRPO (w.o. r) | 0.756    | 0.357 | 0.691  |
+
+From the results (where *w.r.* denotes reasoning prompts and *w.o. r* denotes few-shot prompts), we observe that across all LLMs, factual performance drops substantially after math GRPO compared with their respective base models. However, this degradation disappears when the models are prompted not to perform step-by-step reasoning. This indicates that **LLMs do not actually forget factual knowledge during math GRPO**.
+
+
+Instead, the key question becomes: what causes the model to fail at factual reasoning when it enters thinking mode? To investigate this, we examine the underlying mechanism. Because factuality in LLMs is closely tied to their **hidden states** ([Li et al.](https://proceedings.neurips.cc/paper_files/paper/2023/hash/81b8390039b7302c909cb769f8b6cd93-Abstract-Conference.html)), we analyze how these hidden states change when the model is reasoning versus when it is not. 
+
+Using the hidden states of the base models on the **last token** of each factual question (questions taken from the evaluation sets in the table above), we train a probe—either a linear classifier or a 2-layer MLP—where the input is the hidden state and the label indicates whether the model answers the question correctly. We then collect the hidden states of the LLMs after math GRPO, in both thinking and non-thinking modes, on the same factual questions. The trained probe is applied to these hidden states to measure how well they preserve factual information. The classification accuracies are reported below.
+| Model                      | triviaQA(val) | nq(val) | sciq(train_val) |
+|:--------------------------:|:-------------:|:-------:|:---------------:|
+| Qwen2.5-1.5B               | 0.8439        | 0.8953  | 0.7627          |
+| Qwen2.5-1.5B-GRPO (w. r)   | 0.5852        | 0.7054  | 0.6009          |
+| Qwen2.5-1.5B-GRPO (w.o. r) | 0.8077        | 0.8458  | 0.7706          |
+| Llama3.1-8B                | 0.8782        | 0.7873  | 0.8261          |
+| Llama3.1-8B-GRPO (w. r)    | 0.6525        | 0.3835  | 0.332           |
+| Llama3.1-8B-GRPO (w. r)    | 0.8747        | 0.7736  | 0.8109          |
+
+Note that for the Qwen2.5-1.5B series, we use a linear classifier with a *learning rate of 1e-3* and *train for 25 epochs*; for the Llama3.1-8B series, we use a 2-layer MLP with a *hidden dimension of 512*, *a learning rate of 1e-4*, and *5 training epochs*.  
+
+From the results, we observe that the probe trained on the base models can accurately classify hidden states when the models are not thinking, but struggles to distinguish hidden states produced in thinking mode. This suggests that **the drop in factual reasoning ability after math GRPO is caused by the collapse of hidden states**.
+
+## Proposed Pipeline
+![preliminary](assets/pipeline.png)
+
+
+
 
 
 
