@@ -20,64 +20,21 @@ import vllm
 from jinja2 import Template
 
 from datasets import load_from_disk
-from understand_r1_zero.math_grader import (answer_tag_reward_fn,
-                                            boxed_reward_fn)
-
-
-def apply_qwen_math_template(question: str):
-    return (
-        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.<|im_end|>\n<|im_start|>user\n"
-        + question
-        + "<|im_end|>\n<|im_start|>assistant\n"
-    )
-
-
-def apply_r1_template(question: str):
-    return (
-        "A conversation between User and Assistant. The User asks a question, and the Assistant solves it. The Assistant first thinks about the reasoning process in the mind and then provides the User with the answer. "
-        "The reasoning process is enclosed within <think> </think> and answer is enclosed within <answer> </answer> tags, respectively, i.e., <think> reasoning process here </think> <answer> answer here </answer>.\nUser: "
-        + question
-        + "\nAssistant: <think>"
-    )
-
-
-# The following two templates are used to evaluate baselines from other projects.
-def apply_prime_zero_template(question: str):
-    """https://huggingface.co/PRIME-RL/Eurus-2-7B-PRIME-Zero"""
-    question = question + "\n\nPresent the answer in LaTex format: \\boxed{Your answer}"
-    return f"A conversation between User and Assistant. The user asks a question, and the Assistant solves it. The assistant first thinks about the reasoning process in the mind and then provides the user with the answer. The reasoning process and answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., <think> reasoning process here </think> <answer> answer here </answer>. User: {question}. Assistant:"
-
-
-def apply_open_reasoner_zero_template(question: str):
-    "https://github.com/Open-Reasoner-Zero/Open-Reasoner-Zero/blob/e008f6d95f0b9a0e992f6b8bac912515b50a4634/playground/zero_setting_base.py"
-    prompt_template_jinja = """\
-{{bos_token}}A conversation between User and Assistant. The User asks a question, and the Assistant solves it. The Assistant first thinks about the reasoning process in the mind and then provides the User with the answer. \
-The reasoning process is enclosed within <think> </think> and answer is enclosed within <answer> </answer> tags, respectively, i.e., <think> reasoning process here </think> <answer> answer here </answer>. User: {{prompt}}
-Assistant: <think>\
-"""
-    prompt_instruction_template_jinja = """\
-You must put your answer inside <answer> </answer> tags, i.e., <answer> answer here </answer>. And your final answer will be extracted automatically by the \\boxed{} tag.
-This is the problem:
-{{prompt}}
-"""
-    prompt_instruction_template = Template(prompt_instruction_template_jinja)
-    prompt_instruction = prompt_instruction_template.render(prompt=question)
-    prompt_template = Template(prompt_template_jinja)
-    return prompt_template.render(bos_token="", prompt=prompt_instruction)
-
+from fact_eval.simpleqa_eval import QWEN_BOXED_TEMPLATE, SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE
+from understand_r1_zero.math_grader import boxed_reward_fn
 
 def main(
     model_name: str = "Qwen/Qwen2.5-Math-1.5B",
-    tasks: list = ["aime", "amc", "math", "minerva", "olympiad_bench"],
-    template: str = "qwen_math",
+    tasks: list = ["amc", "math", "minerva", "olympiad_bench"],
     dataset_name: str = "./datasets/evaluation_suite",
     temperature: float = 0,
     top_p: float = 1,
-    max_tokens: int = 3000,
+    max_tokens: int = 1024,
     max_model_len: int = 4096,  # VLLM_ALLOW_LONG_MAX_MODEL_LEN=1 for longer ones.
     n_samples: int = 1,
     max_test: int = 999999,
     save: bool = False,
+    n_gpus: int = 2,
 ):
 
     sampling_params = vllm.SamplingParams(
@@ -86,7 +43,7 @@ def main(
         top_p=top_p,
         max_tokens=max_tokens,
         logprobs=2,
-        seed=int(time.time_ns()),
+        seed=42
     )
 
     model = vllm.LLM(
@@ -95,81 +52,14 @@ def main(
         max_model_len=max_model_len,
         dtype="bfloat16",
         enable_prefix_caching=True,
+        download_dir="/model/ytzhang",
+        tensor_parallel_size=n_gpus
     )
 
-    if "prime" in model_name.lower():
-        template = "prime-zero"
-    if "open-reasoner-zero" in model_name.lower():
-        template = "open-reasoner-zero"
-
-    if "instruct" in model_name.lower() and "instruct" not in template:
-        input(
-            f"{model_name}\n{template}\ninstruct model but not instruct template! continue?"
-        )
-
-    print("Using template:", template)
-    if template in ["qwen_math", "no"]:
-        math_reward_fn = boxed_reward_fn
-        # sampling_params.stop = [
-        #     "</s>",
-        #     "<|im_end|>",
-        #     "<|endoftext|>",
-        #     "<|im_start|>",
-        #     "\nUser:",
-        # ]
-        # sampling_params.stop_token_ids = [151645, 151643]
-        if template == "qwen_math":
-            apply_template = apply_qwen_math_template
-        else:
-            apply_template = lambda x: x
-
-    elif template == "r1":
-        math_reward_fn = answer_tag_reward_fn
-        sampling_params.stop = ["</answer>"]
-        sampling_params.include_stop_str_in_output = True
-        apply_template = apply_r1_template
-    elif template == "prime-zero":
-        math_reward_fn = boxed_reward_fn
-        apply_template = apply_prime_zero_template
-    elif template == "open-reasoner-zero":
-        from understand_r1_zero.math_grader import answer_tag_reward_fn_for_orz
-
-        math_reward_fn = answer_tag_reward_fn_for_orz
-        apply_template = apply_open_reasoner_zero_template
-    elif template == "llama-instruct":
-
-        from transformers import AutoTokenizer
-
-        math_reward_fn = boxed_reward_fn
-
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
-
-        def apply_template(question):
-            return tokenizer.apply_chat_template(
-                [
-                    {
-                        "content": f"{question}\nPlease reason step by step, and put your final answer within \\boxed{{}}.\n\n",
-                        "role": "user",
-                    }
-                ],
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-
-    elif template == "r1d":  # r1-distill
-        from transformers import AutoTokenizer
-
-        math_reward_fn = boxed_reward_fn
-
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
-
-        def apply_template(question):
-            return tokenizer.apply_chat_template(
-                [{"content": question, "role": "user"}],
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-
+    if "qwen2.5" in model_name.lower():
+        template = QWEN_BOXED_TEMPLATE
+    elif "llama3" in model_name.lower():
+        template = SIMPLERL_ZOO_SIMPLE_BOXED_TEMPLATE
     else:
         raise ValueError
 
@@ -184,7 +74,7 @@ def main(
         prompts = dataset["problem"][:max_test]
         targets = dataset["answer"][:max_test]
 
-        prompts = list(map(apply_template, prompts))
+        prompts = list(map(lambda p:template.format(question=p), prompts))
         print("inference for ", task_name)
         outputs = model.generate(prompts, sampling_params)
         batch_scores = []
@@ -195,7 +85,7 @@ def main(
             gt_repeated = [targets[k]] * sampling_params.n
             rewards, infos = [], []
             for model_output, gt in zip([o.text for o in output.outputs], gt_repeated):
-                info, r = math_reward_fn(model_output, gt, fast=False)
+                info, r = boxed_reward_fn(model_output, gt, fast=False)
                 rewards.append(r)
                 infos.append(info)
             rewards = np.array(rewards)
@@ -242,4 +132,7 @@ def main(
         )
 
 if __name__=="__main__":
-    main()
+    # main(model_name="Qwen/Qwen2.5-1.5B")
+    # main(model_name="/model/ytzhang/qwen2.5-1.5B-grpo/global_step_220/actor/huggingface")
+    # main(model_name="/model/ytzhang/qwen2.5-1.5B-grpo-alpha-0.001/global_step_135/actor/huggingface")
+    main(model_name="/model/ytzhang/qwen2.5-1.5B-grpo-alpha-0.001-nokl/global_step_225/actor/huggingface")

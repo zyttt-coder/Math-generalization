@@ -5,7 +5,6 @@ import numpy as np
 import transformers
 
 from torch import nn
-from tqdm import tqdm
 from typing import Tuple
 from collections import defaultdict
 from contextlib import contextmanager
