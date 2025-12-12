@@ -43,7 +43,7 @@ In our preliminary experiments, we aim to verify the factuality degradation that
 <tr>
   <td>Qwen2.5-1.5B-GRPO (w. r)</td><td>0.367</td><td>0.179</td><td>0.541</td>
 </tr>
-<tr  style="border-bottom: 1px solid;">
+<tr  style="border-bottom: 1.5px solid;">
   <td>Qwen2.5-1.5B-GRPO (w.o. r)</td>
   <td>0.427</td><td>0.217</td><td>0.637</td>
 </tr>
@@ -54,7 +54,7 @@ In our preliminary experiments, we aim to verify the factuality degradation that
 <tr>
   <td>Llama3.1-8B-GRPO (w. r)</td><td>0.46</td><td>0.221</td><td>0.509</td>
 </tr>
-<tr style="border-bottom: 1px solid;">
+<tr style="border-bottom: 1.5px solid;">
   <td>Llama3.1-8B-GRPO (w.o. r)</td>
   <td>0.775</td><td>0.335</td><td>0.706</td>
 </tr>
