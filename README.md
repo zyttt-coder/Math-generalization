@@ -97,7 +97,7 @@ python ./math/evaluate_model.py
 For **probe training and evaluation**, first need to extract the hidden states. Specify `save_hidden_state` and `save_attention` to determine which hidden states you need to extract.
 ```
 cd probe
-python get_hidden_state.py --hidden_batch_size 10 --source_dir {your completions path} --save_hidden_state --save_attention
+python get_hidden_state.py --hidden_batch_size 10 --source_dir {completions path} --save_hidden_state --save_attention
 ```
 Then you can do probe training and evaluation. Specify `only_eval` to disable training.
 ```
