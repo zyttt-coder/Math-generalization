@@ -88,8 +88,6 @@ To install the environment, follow [VERL Install](https://verl.readthedocs.io/en
 For **Factual Evaluation**, the code uses LLM-as-a-judge and the judge model is [Qwen3-32B](https://huggingface.co/Qwen/Qwen3-32B). The required GPU memory is at least two GPUs, each with more than 45 GB of memory. To run the factual evaluation, follow the instructions below. Specify the models to be evaluated in `fact_eval/models.json`, and use the `save_completions` option to control whether the correctness labels, model answers, and judge responses are saved.
 ```
 python ./fact_eval/simple_evals.py --examples 1000 --data_paths trivia,nq,sciq --n_gpus 2 --max_gpu_utilization 0.8
-```
-```
 python ./fact_eval/simple_evals.py --data_paths trivia-train,trivia-val,nq-train,nq-val,arc-train,arc-val,csqa-train,csqa-val,openbookqa-train,openbookqa-val --n_gpus 4 --save_completions
 ```
 For **Math Evaluation**, input the model to be evaluated in `main(model_name=your model)` and run
@@ -113,15 +111,11 @@ python train_probe.py --data_path hidden_state/arc-train_Llama-3.1-8B.pt hidden_
 For **GRPO training**, run the original math GRPO using
 ```
 bash ./examples/run_llama_3_1_8b_grpo.sh
-```
-```
 bash ./examples/run_qwen2_5-3b_grpo.sh
 ```
 Run the proposed pipeline via
 ```
 bash ./examples/run_llama_3_1_8b_grpo_nokl.sh
-```
-```
 bash ./examples/run_qwen2_5-3b_grpo_nokl.sh
 ```
 By modifying the variables under `actor_rollout_ref.actor.meta` in the scripts, you can adjust the training hyperparameters of the proposed pipeline.
