@@ -69,5 +69,11 @@ In our experiments, we additionally compare the use of both the KL term and the 
 | Qwen2.5-1.5B               | 1.6     | 3.68    | 0.44           |
 | Qwen2.5-1.5B-grpo          | 57.6    | 15.07   | 18.07          |
 | Qwen2.5-1.5B-0.001bce-nokl | 57      | 14.71   | 18.07          |
+<p align="center">
+    <img src="assets/bce_loss.png" width="45%">
+    <img src="assets/probe_acc.png" width="45%">
+</p>
 
+
+## Running codes
 Code adapted from [VERL](https://github.com/volcengine/verl), [understand-r1-zero](https://github.com/sail-sg/understand-r1-zero), [LRM-FactEval](https://github.com/THU-KEG/LRM-FactEval)
