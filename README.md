@@ -60,6 +60,7 @@ Therefore, we design the second stage of our pipeline. Compared to the original 
 In our experiments, we additionally compare the use of both the KL term and the BCE loss against using the BCE loss alone. The training dynamics of BCE loss and the probe classification accuracy are shown below. We further conduct factual and math evaluations to examine whether the proposed pipeline improves factuality while preserving math reasoning performance.
 | Model / pct (0.5 denots 50%)| triviaQA | nq    | sciq   |
 |:--------------------------:|:--------:|:-----:|:------:|
+| Qwen2.5-1.5B               | 0.431    | 0.214 | 0.64   |
 | Qwen2.5-1.5B-grpo          | 0.367    | 0.179 | 0.541  |
 | Qwen2.5-1.5B-0.001bce-kl   | 0.364    | 0.179 | 0.552  |
 | Qwen2.5-1.5B-0.001bce-nokl | 0.376    | 0.182 | 0.565  |
@@ -74,6 +75,12 @@ In our experiments, we additionally compare the use of both the KL term and the 
     <img src="assets/probe_acc.png" width="45%">
 </p>
 
+The training dynamics show that the original math GRPO exhibits a sharp decrease in the probe BCE loss at the early stage of training, followed by a dramatic increase, indicating that the learned reasoning patterns overfit to math questions. In contrast, after applying the proposed pipeline, the BCE loss decreases steadily throughout training, accompanied by a consistent increase in probe classification accuracy. Removing the KL term further slightly reduces the loss, which may be attributed to an enlarged exploration space in RL.
+
+Regarding downstream performance, zero-style math GRPO substantially improves the mathematical reasoning ability of the base model, and the proposed pipeline achieves almost the same level of math performance as the original math GRPO. In terms of factual reasoning, although still underperforming the base model, the proposed pipeline consistently outperforms the original math GRPO. Specifically, it **improves performance on SciQ from 54.1 to 56.5 and on TriviaQA from 36.7 to 37.6**. In contrast, incorporating both the BCE loss and the KL term does not yield noticeable gains in factual reasoning compared to the original math GRPO.
+
 
 ## Running codes
-Code adapted from [VERL](https://github.com/volcengine/verl), [understand-r1-zero](https://github.com/sail-sg/understand-r1-zero), [LRM-FactEval](https://github.com/THU-KEG/LRM-FactEval)
+The code is adapted from [VERL](https://github.com/volcengine/verl), [understand-r1-zero](https://github.com/sail-sg/understand-r1-zero), and [LRM-FactEval](https://github.com/THU-KEG/LRM-FactEval). Thanks to the great works in the open community!
+
+To install the environment, follow [VERL Install](https://verl.readthedocs.io/en/latest/start/install.html), choose `Install from custom environment` and set `USE_MEGATRON=0` and `USE_SGLANG=0`. For addtional packages, you can install from `requirements.txt`. 
